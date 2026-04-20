@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CFG to PDA Simulator</title>
+    <style>
+        :root {
+            --neon-blue: #00f2ff;
+            --bg-dark: #0d1117;
+            --card-bg: #161b22;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-dark);
+            color: #c9d1d9;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 800px;
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            border: 1px solid #30363d;
+        }
+
+        h1 { color: var(--neon-blue); text-align: center; margin-bottom: 1.5rem; }
+
+        textarea, input {
+            width: 100%;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            color: #fff;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 1rem;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: var(--neon-blue);
+            border: none;
+            border-radius: 6px;
+            color: #000;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button:hover { opacity: 0.8; transform: translateY(-2px); }
+
+        .output-box {
+            margin-top: 20px;
+            padding: 15px;
+            background: #000;
+            border-left: 4px solid var(--neon-blue);
+            font-family: 'Courier New', Courier, monospace;
+            white-space: pre-wrap;
+        }
+
+        .status-success { color: #238636; font-weight: bold; }
+        .status-fail { color: #f85149; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>CFG-PDA simulator</h1>
+    
+    <label>Enter Grammar (e.g., S -> aSb | ε):</label>
+    <textarea id="grammarInput" rows="5" placeholder="S -> aSb&#10;S -> ε"></textarea>
+    
+    <label>Enter String to Test:</label>
+    <input type="text" id="stringInput" placeholder="aabb">
+    
+    <button onclick="simulate()">Simulate PDA</button>
+
+    <div id="output" class="output-box">Results will appear here...</div>
+</div>
+
+<script>
+    function simulate() {
+        const grammarRaw = document.getElementById('grammarInput').value;
+        const inputString = document.getElementById('stringInput').value;
+        const output = document.getElementById('output');
+        
+        // 1. Parse Grammar
+        const rules = [];
+        grammarRaw.split('\n').forEach(line => {
+            if (!line.trim()) return;
+            const [lhs, rhs] = line.split('->').map(s => s.trim());
+            const productions = rhs.split('|').map(s => s.trim());
+            productions.forEach(p => rules.push({ lhs, rhs: p === 'ε' || p === 'e' ? '' : p }));
+        });
+
+        if (rules.length === 0) {
+            output.innerHTML = "Error: Please enter a valid grammar.";
+            return;
+        }
+
+        const startSymbol = rules[0].lhs;
+        let stack = ['Z', startSymbol]; // Z is bottom of stack
+        let input = inputString.split('');
+        let steps = [`Initial State: [Stack: ${stack.join('')}, Input: ${inputString}]`];
+        
+        // 2. Non-deterministic Simulation (Simplified via Backtracking/DFS)
+        function solve(currentStack, currentIndex) {
+            const stackStr = currentStack.join('');
+            const remainingInput = inputString.substring(currentIndex);
+            
+            // Success condition
+            if (currentStack.length === 1 && currentStack[0] === 'Z' && currentIndex === input.length) {
+                steps.push(`Success! Stack empty, Input consumed.`);
+                return true;
+            }
+
+            const top = currentStack.pop();
+
+            // If top is a Terminal or Bottom marker
+            if (!rules.some(r => r.lhs === top)) {
+                if (top === input[currentIndex]) {
+                    steps.push(`Match Terminal: ${top} (Remaining: ${inputString.substring(currentIndex+1)})`);
+                    return solve([...currentStack], currentIndex + 1);
+                }
+                return false; 
+            }
+
+            // If top is a Non-terminal (Expand)
+            const possibleRules = rules.filter(r => r.lhs === top);
+            for (let rule of possibleRules) {
+                const nextStack = [...currentStack];
+                const rhsSymbols = rule.rhs.split('').reverse();
+                rhsSymbols.forEach(s => nextStack.push(s));
+                
+                steps.push(`Expand ${top} → ${rule.rhs || 'ε'} | Stack: ${nextStack.join('')}`);
+                if (solve(nextStack, currentIndex)) return true;
+            }
+            
+            return false;
+        }
+
+        const result = solve(stack, 0);
+        
+        output.innerHTML = result 
+            ? `<span class="status-success">ACCEPTED</span>\n\n${steps.join('\n')}`
+            : `<span class="status-fail">REJECTED</span>\n\nTrace stopped: No valid transition found.`;
+    }
+</script>
+
+</body>
+</html>
